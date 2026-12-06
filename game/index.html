@@ -23,23 +23,38 @@
     </div>
     <div class="hud-chip"><span class="hud-label">CREDITS</span><span id="credits-num" class="hud-num gold">0</span></div>
     <div class="hud-chip"><span class="hud-label">CARGO</span><span id="cargo-num" class="hud-num">H3 0/40 · Relics 0/2</span></div>
+    <div class="hud-chip"><span class="hud-label">SCAN</span><span id="scan-num" class="hud-num scan-ready">READY</span></div>
     <div class="hud-chip"><span class="hud-label">TIME</span><span id="time-num" class="hud-num">00:00</span></div>
     <button id="mute-btn" class="hud-btn" title="Mute (M)">♪</button>
     <button id="pause-btn" class="hud-btn" title="Pause (P)">II</button>
   </header>
 
-  <!-- Mission objectives -->
+  <!-- Mission objectives, grouped by stage -->
   <aside id="objectives">
     <h2>MISSION — CHART THE VERIDIA REACH</h2>
     <ul id="objective-list">
-      <li id="obj-planets"><span class="box">☐</span> Survey 3 planets <span class="obj-count" id="obj-planets-count">0/3</span></li>
-      <li id="obj-helion"><span class="box">☐</span> Mine 40 Helion-3 in the Shattered Belt <span class="obj-count" id="obj-helion-count">0/40</span></li>
-      <li id="obj-relics"><span class="box">☐</span> Recover 2 Ancient Relics <span class="obj-count" id="obj-relics-count">0/2</span></li>
-      <li id="obj-return"><span class="box">☐</span> Return to Solara Gate with the cargo</li>
+      <li id="obj-planets"><span class="box">☐</span><span class="obj-text">Survey 3 planets</span><span class="obj-count" id="obj-planets-count">0/3</span><span class="obj-bar"><span id="obj-planets-bar"></span></span></li>
+      <li id="obj-helion"><span class="box">☐</span><span class="obj-text">Mine 40 Helion-3 in the Shattered Belt</span><span class="obj-count" id="obj-helion-count">0/40</span><span class="obj-bar"><span id="obj-helion-bar"></span></span></li>
+      <li id="obj-relics"><span class="box">☐</span><span class="obj-text">Recover 2 Ancient Relics</span><span class="obj-count" id="obj-relics-count">0/2</span><span class="obj-bar"><span id="obj-relics-bar"></span></span></li>
+      <li id="obj-return"><span class="box">☐</span><span class="obj-text">Return to Solara Gate with the cargo</span></li>
     </ul>
-    <p class="hint">WASD / arrows — thrust &nbsp;·&nbsp; Click — autopilot &nbsp;·&nbsp; 1–6 — target a site<br>
-    E — survey / mine &nbsp;·&nbsp; Space — long-range scan &nbsp;·&nbsp; P — pause</p>
+    <p class="hint" id="next-hint">NEXT: press <b>1</b> to fly to Tarn-Vel, then <b>E</b> to survey it.</p>
   </aside>
+
+  <!-- Objective-complete banner -->
+  <div id="banner" class="hidden"><span id="banner-title">OBJECTIVE COMPLETE</span><span id="banner-sub"></span></div>
+
+  <!-- Tutorial coach: one clear next step for first-time captains -->
+  <div id="tutorial">
+    <div id="tutorial-head"><span id="tutorial-step">STEP 1/6 · FIRST FLIGHT</span><span id="tutorial-keys"></span></div>
+    <p id="tutorial-text">Thrust with <b>WASD</b>, or press <b>1</b> to autopilot to Tarn-Vel.</p>
+    <div id="tutorial-dots"><span class="on"></span><span></span><span></span><span></span><span></span><span></span></div>
+  </div>
+
+  <!-- Persistent controls footer -->
+  <footer id="controls-bar">
+    <span><b>WASD</b> thrust</span><span><b>Click / 1–6</b> autopilot</span><span><b>E</b> survey · mine · recover</span><span><b>Space</b> scan</span><span><b>0</b> fly home</span><span><b>P</b> pause</span><span><b>H</b> hints</span><span><b>R</b> restart</span>
+  </footer>
 
   <!-- Discovery log + minimap -->
   <aside id="log-panel">
@@ -63,17 +78,19 @@
       belt, a derelict ark and a whispering anomaly — has never been mapped.
       Chart it all, harvest <b>40 Helion-3</b>, recover <b>2 Ancient Relics</b>,
       and bring the cargo home to <b>Solara Gate</b>.</p>
+      <p class="perks">New to the Reach? A coach at the bottom of the screen always shows your
+      next step, and the mission panel marks it <b>NEXT</b> in gold. Press <b>H</b> to hide the coach.</p>
       <h3>HOW TO FLY</h3>
       <ul class="controls">
         <li><b>WASD / Arrow keys</b> — thrust in any direction</li>
         <li><b>Mouse click</b> — set autopilot to that point (click a site to fly to it)</li>
-        <li><b>1–6</b> — autopilot to a site by number</li>
+        <li><b>1–6</b> — autopilot to a site by number &nbsp;·&nbsp; <b>0</b> — fly home to Solara Gate</li>
         <li><b>E</b> — survey a planet / mine a rock / recover a relic when in range</li>
         <li><b>Space</b> — long-range scan (points to the nearest uncharted site)</li>
-        <li><b>P</b> — pause &nbsp;·&nbsp; <b>M</b> — mute &nbsp;·&nbsp; <b>R</b> — restart</li>
+        <li><b>P</b> — pause &nbsp;·&nbsp; <b>H</b> — show/hide hints &nbsp;·&nbsp; <b>M</b> — mute &nbsp;·&nbsp; <b>R</b> — restart</li>
       </ul>
       <p class="warn">⚠ Watch your fuel and hull. The star's flare zone burns. Asteroids bite.
-      Dock at Solara Gate to refuel and repair.</p>
+      Dock at Solara Gate to refuel and repair; green fuel cells drift in the belt.</p>
       <button id="start-btn" class="big-btn">▶ &nbsp;LAUNCH MISSION</button>
       <p class="foot">Plays fully offline in a desktop browser. No downloads, no account.</p>
     </div>
@@ -100,6 +117,7 @@
     </div>
   </div>
 </div>
+<script src="fx.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

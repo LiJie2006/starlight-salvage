@@ -57,7 +57,7 @@ const STARFIELD = [[], [], []];
 for (let L = 0; L < 3; L++) {
   const n = [170, 110, 60][L];
   for (let i = 0; i < n; i++) {
-    STARFIELD[L].push({ x: rng() * WORLD.w, y: rng() * WORLD.h, r: 0.6 + rng() * (L + 1) * 0.55, tw: rng() * Math.PI * 2 });
+    STARFIELD[L].push({ x: rng() * WORLD.w, y: rng() * WORLD.h, r: 0.6 + rng() * (L + 1) * 0.55, tw: rng() * Math.PI * 2, c: FX.starColor(rng()) });
   }
 }
 /* Fuel cells drifting in the belt. */
@@ -80,6 +80,7 @@ const S = {
   toastTimer: 0, scanBeacon: null,
   flareWarned: false, fuelWarned: false,
   cam: { x: 0, y: 0 },
+  showHints: true, bannerTimer: 0, mineBeam: null, surveyRingT: 0, tutStep: -1,
 };
 
 /* ---------------- DOM ---------------- */
@@ -153,17 +154,81 @@ function updateHUD() {
   $("credits-num").textContent = S.credits.toLocaleString("en-US");
   $("cargo-num").textContent = "H3 " + S.helion + "/" + HELION_GOAL + " · Relics " + S.relics + "/" + RELIC_GOAL;
   $("time-num").textContent = fmtTime(S.time);
-  const setObj = (id, done, count) => {
+  const scanEl = $("scan-num");
+  if (S.scanCooldown > 0) { scanEl.textContent = Math.ceil(S.scanCooldown) + "s"; scanEl.className = "hud-num scan-wait"; }
+  else { scanEl.textContent = "READY"; scanEl.className = "hud-num scan-ready"; }
+  const setObj = (id, done, count, frac) => {
     const li = $(id);
     li.classList.toggle("done", done);
     li.querySelector(".box").textContent = done ? "☑" : "☐";
     if (count !== undefined) li.querySelector(".obj-count").textContent = count;
+    const bar = $(id + "-bar");
+    if (bar) bar.style.width = Math.round(clamp(frac || 0, 0, 1) * 100) + "%";
   };
-  setObj("obj-planets", S.planets >= PLANET_GOAL, S.planets + "/" + PLANET_GOAL);
-  setObj("obj-helion", S.helion >= HELION_GOAL, S.helion + "/" + HELION_GOAL);
-  setObj("obj-relics", S.relics >= RELIC_GOAL, S.relics + "/" + RELIC_GOAL);
-  const home = S.planets >= PLANET_GOAL && S.helion >= HELION_GOAL && S.relics >= RELIC_GOAL;
-  setObj("obj-return", home && S.mode === "won");
+  setObj("obj-planets", S.planets >= PLANET_GOAL, S.planets + "/" + PLANET_GOAL, S.planets / PLANET_GOAL);
+  setObj("obj-helion", S.helion >= HELION_GOAL, S.helion + "/" + HELION_GOAL, S.helion / HELION_GOAL);
+  setObj("obj-relics", S.relics >= RELIC_GOAL, S.relics + "/" + RELIC_GOAL, S.relics / RELIC_GOAL);
+  const home = objectivesDone();
+  setObj("obj-return", home && S.mode === "won", undefined, home ? 1 : 0);
+  // NEXT marker + one-line guidance: the single most useful next action.
+  const nextId = S.planets < PLANET_GOAL ? "obj-planets"
+    : S.helion < HELION_GOAL ? "obj-helion"
+    : S.relics < RELIC_GOAL ? "obj-relics" : "obj-return";
+  for (const id of ["obj-planets", "obj-helion", "obj-relics", "obj-return"])
+    $(id).classList.toggle("next", id === nextId && S.mode === "playing");
+  $("next-hint").innerHTML = home
+    ? "NEXT: press <b>0</b> to fly home to Solara Gate and deliver the cargo."
+    : nextId === "obj-planets" ? "NEXT: press <b>1</b>–<b>3</b> to fly to a planet, then <b>E</b> to survey it."
+    : nextId === "obj-helion" ? "NEXT: press <b>4</b> for the Shattered Belt, fly beside a rock, press <b>E</b> to mine."
+    : "NEXT: press <b>5</b> or <b>6</b> to reach a relic site, then <b>E</b> to recover it.";
+  updateTutorial();
+}
+
+/* Tutorial coach: six steps, always showing the first one not yet done,
+   so a first-time captain never has to guess what to do next. */
+const TUT_STEPS = [
+  { head: "STEP 1/6 · FIRST FLIGHT", keys: "WASD · 1–6 · CLICK",
+    text: "Thrust with <b>WASD</b>, or press <b>1</b> to autopilot to Tarn-Vel. Watch the engine trail — drift is real out here.",
+    done: () => dist(S.ship.x, S.ship.y, STATION.x, STATION.y - 110) > 120 || S.planets > 0 },
+  { head: "STEP 2/6 · SURVEY A WORLD", keys: "E",
+    text: "Fly inside a planet's dashed ring and press <b>E</b>. Hold position while the survey rings close — moving off breaks the scan.",
+    done: () => S.planets >= 1 },
+  { head: "STEP 3/6 · SCAN THE REACH", keys: "SPACE",
+    text: "Press <b>Space</b> for a long-range scan. It pings the nearest uncharted site — the gold ring is your next destination.",
+    done: () => S.planets >= 2 || S.helion > 0 },
+  { head: "STEP 4/6 · MINE HELION-3", keys: "4 · E",
+    text: "Press <b>4</b> for the Shattered Belt. Park beside a glowing rock and press <b>E</b> — mind the drifting rocks, they bite.",
+    done: () => S.helion >= 10 },
+  { head: "STEP 5/6 · RECOVER A RELIC", keys: "5 · 6 · E",
+    text: "Press <b>5</b> for the Derelict Ark or <b>6</b> for the Whisper Anomaly, then <b>E</b> to recover its Ancient Relic.",
+    done: () => S.relics >= 1 },
+  { head: "STEP 6/6 · BRING IT HOME", keys: "0",
+    text: "Finish every objective in the gold <b>NEXT</b> panel, then press <b>0</b> to fly home to Solara Gate. Low on fuel? Docking refuels you.",
+    done: () => S.mode === "won" },
+];
+function updateTutorial() {
+  const box = $("tutorial");
+  box.classList.toggle("hidden-coach", !S.showHints || S.mode !== "playing");
+  if (S.mode !== "playing") return;
+  let idx = TUT_STEPS.findIndex((s) => !s.done());
+  if (idx < 0) idx = TUT_STEPS.length - 1;
+  if (idx === S.tutStep) return;
+  S.tutStep = idx;
+  $("tutorial-step").textContent = TUT_STEPS[idx].head;
+  $("tutorial-keys").textContent = TUT_STEPS[idx].keys;
+  $("tutorial-text").innerHTML = TUT_STEPS[idx].text;
+  const dots = $("tutorial-dots").children;
+  for (let i = 0; i < dots.length; i++) {
+    dots[i].className = i < idx ? "done" : i === idx ? "on" : "";
+  }
+}
+function showBanner(title, sub) {
+  $("banner-title").textContent = title;
+  $("banner-sub").textContent = sub || "";
+  const b = $("banner");
+  b.classList.remove("hidden");
+  b.style.animation = "none"; void b.offsetWidth; b.style.animation = "";
+  S.bannerTimer = 2.8;
 }
 function objectivesDone() {
   return S.planets >= PLANET_GOAL && S.helion >= HELION_GOAL && S.relics >= RELIC_GOAL;
@@ -181,6 +246,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "p" || e.key === "P") pauseGame();
+  else if (e.key === "h" || e.key === "H") { S.showHints = !S.showHints; S.tutStep = -1; toast(S.showHints ? "Tutorial coach on." : "Tutorial coach hidden — press H to bring it back.", 1800); }
   else if (e.key === "m" || e.key === "M") toggleMute();
   else if (e.key === "r" || e.key === "R") restart();
   else if (e.key === "e" || e.key === "E") interact();
@@ -220,6 +286,7 @@ function toggleMute() {
 function startGame() {
   $("start-screen").classList.add("hidden");
   S.mode = "playing";
+  showBanner("MISSION LAUNCHED", "Chart the Veridia Reach — press 1 to fly to Tarn-Vel.");
   log("Wayfinder launched from Solara Gate. The Reach awaits.", "find");
   log("Long-range sensors detect 6 points of interest. Chart them all.");
   sfx.click();
@@ -240,6 +307,9 @@ function restart() {
   SITES.forEach((s) => (s.surveyed = false));
   ROCKS.forEach((r) => { r.alive = true; r.ore = 5; r.respawn = 0; });
   CELLS.forEach((c) => (c.taken = false));
+  FX.reset();
+  S.tutStep = -1;
+  $("banner").classList.add("hidden");
   $("discovery-log").innerHTML = "";
   $("end-screen").classList.add("hidden");
   $("pause-screen").classList.add("hidden");
@@ -261,11 +331,16 @@ function endGame(won) {
     ? "The Wayfinder docks at Solara Gate with full holds: three worlds charted, Helion-3 secured, and two relics that hum with a language no one has read yet. The Veridia Reach is on the maps now — because you flew it."
     : "The Wayfinder's hull gave out among the stars. The Reach keeps its secrets a little longer — but every explorer's second flight starts wiser.";
   $("end-stats").innerHTML = won
-    ? "Survey credits: <b>" + S.credits + "</b><br>Time bonus: <b>+" + timeBonus + "</b> &nbsp;·&nbsp; Hull bonus: <b>+" + hullBonus + "</b><br>FINAL SCORE: <b>" + total.toLocaleString("en-US") + "</b> &nbsp;·&nbsp; Mission time: <b>" + fmtTime(S.time) + "</b>"
+    ? "<table><tr><td>Planets charted (" + S.planets + "/3)</td><td>" + S.planets * 150 + "</td></tr>"
+      + "<tr><td>Helion-3 mined (" + S.helion + "/40)</td><td>" + S.helion * 10 + "</td></tr>"
+      + "<tr><td>Ancient Relics (" + S.relics + "/2)</td><td>" + S.relics * 400 + "</td></tr>"
+      + "<tr><td>Time bonus</td><td>+" + timeBonus + "</td></tr>"
+      + "<tr><td>Hull bonus</td><td>+" + hullBonus + "</td></tr>"
+      + "<tr class=\"total\"><td>FINAL SCORE · " + fmtTime(S.time) + "</td><td>" + total.toLocaleString("en-US") + "</td></tr></table>"
     : "Planets charted: <b>" + S.planets + "/3</b> &nbsp;·&nbsp; Helion-3: <b>" + S.helion + "/40</b> &nbsp;·&nbsp; Relics: <b>" + S.relics + "/2</b>";
   $("end-rank").textContent = won ? "RANK: " + rank : "Press R or FLY AGAIN to retry the mission.";
   $("end-screen").classList.remove("hidden");
-  if (won) { sfx.win(); log("MISSION COMPLETE — cargo delivered to Solara Gate. Final score " + total + ".", "find"); }
+  if (won) { sfx.win(); FX.burst(STATION.x, STATION.y, "#7ef0c1", 46, 240, 3.6); FX.ring(STATION.x, STATION.y, "#7ef0c1", 150, 3.5); FX.flash("126,240,193", 0.18); log("MISSION COMPLETE — cargo delivered to Solara Gate. Final score " + total + ".", "find"); }
   else { sfx.lose(); log("Hull integrity lost. The Wayfinder is gone.", "warn"); }
 }
 function targetSite(site) {
@@ -324,9 +399,14 @@ function mineRock() {
   S.mineCooldown = 0.4;
   best.ore -= 5; S.helion += 5; S.credits += 50;
   sfx.mine();
-  if (best.ore <= 0) { best.alive = false; best.respawn = 25; log("Rock depleted in the Shattered Belt. It will drift back in time."); }
+  S.mineBeam = { x: best.x, y: best.y, t: 0.28 };
+  FX.sparks(best.x, best.y, "#ffd76a", 16, Math.atan2(best.y - S.ship.y, best.x - S.ship.x));
+  FX.popup(best.x, best.y - best.r - 8, "+5 H3", "#ffd76a", 15);
+  FX.addShake(1.2);
+  if (best.ore <= 0) { best.alive = false; best.respawn = 25; FX.burst(best.x, best.y, "#c9a06a", 18, 130, 3); log("Rock depleted in the Shattered Belt. It will drift back in time."); }
   else log("Mined +5 Helion-3 (" + S.helion + "/" + HELION_GOAL + ").", "find");
-  if (S.helion >= HELION_GOAL) toast("Helion-3 quota reached — 40/40. Bring it home!", 3000);
+  if (S.helion >= HELION_GOAL && S.helion - 5 < HELION_GOAL) showBanner("HELION-3 QUOTA REACHED", "40/40 aboard — the belt has given what it can.");
+  if (objectivesDone()) showBanner("ALL OBJECTIVES COMPLETE", "Press 0 — fly the cargo home to Solara Gate.");
   return true;
 }
 function completeSurvey(site) {
@@ -334,12 +414,21 @@ function completeSurvey(site) {
   if (site.kind === "planet") {
     S.planets++; S.credits += 150;
     log("Charted " + site.name + " — " + site.sub + ". +150 credits.", "find");
+    FX.burst(site.x, site.y, "#8fe9ff", 30, 190, 3.2);
+    FX.ring(site.x, site.y, "#8fe9ff", site.r + 70, 3);
+    FX.popup(site.x, site.y - site.r - 16, "CHARTED +150", "#8fe9ff", 17);
+    showBanner("PLANET CHARTED — " + site.name.toUpperCase(), site.sub + " · " + S.planets + "/3 worlds on the map · +150 credits");
   } else {
     S.relics++; S.credits += 400;
     log("Recovered an Ancient Relic at " + site.name + "! +400 credits.", "find");
+    FX.burst(site.x, site.y, "#ffd76a", 38, 220, 3.6);
+    FX.ring(site.x, site.y, "#ffd76a", site.r + 90, 3.5);
+    FX.popup(site.x, site.y - site.r - 16, "RELIC +400", "#ffd76a", 18);
+    showBanner("ANCIENT RELIC RECOVERED", site.name + " · " + S.relics + "/2 relics aboard · +400 credits");
   }
+  FX.flash("255,215,106", 0.16);
   sfx.survey();
-  if (objectivesDone()) toast("All objectives done — return to Solara Gate!", 3500);
+  if (objectivesDone()) showBanner("ALL OBJECTIVES COMPLETE", "Press 0 — fly the cargo home to Solara Gate.");
 }
 function scan() {
   if (S.scanCooldown > 0) return;
@@ -352,6 +441,8 @@ function scan() {
   const dx = best.x - S.ship.x, dy = best.y - S.ship.y;
   const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "east" : "west") : (dy > 0 ? "south" : "north");
   S.scanBeacon = { site: best, t: 4 };
+  FX.ring(S.ship.x, S.ship.y, "#ffd76a", 130, 2.5);
+  FX.ring(best.x, best.y, "#ffd76a", best.r + 80, 3);
   log("Long-range scan: nearest uncharted site is " + best.name + ", ~" + Math.round(bd) + " units " + dir + ".");
 }
 
@@ -362,6 +453,8 @@ function update(dt) {
   S.mineCooldown = Math.max(0, S.mineCooldown - dt);
   S.invuln = Math.max(0, S.invuln - dt);
   if (S.toastTimer > 0) { S.toastTimer -= dt; if (S.toastTimer <= 0) $("toast").classList.add("hidden"); }
+  if (S.bannerTimer > 0) { S.bannerTimer -= dt; if (S.bannerTimer <= 0) $("banner").classList.add("hidden"); }
+  if (S.mineBeam) { S.mineBeam.t -= dt; if (S.mineBeam.t <= 0) S.mineBeam = null; }
   if (S.scanBeacon) { S.scanBeacon.t -= dt; if (S.scanBeacon.t <= 0) S.scanBeacon = null; }
 
   const sh = S.ship;
@@ -395,6 +488,7 @@ function update(dt) {
     if (spd > MAX) { sh.vx *= MAX / spd; sh.vy *= MAX / spd; }
     sh.angle = Math.atan2(sh.vy, sh.vx);
   }
+  if (sh.thrusting) FX.engine(sh.x, sh.y, sh.angle, dt, S.fuel > 0 ? 1 : 0.4);
   // drag + integrate
   sh.vx *= Math.pow(0.35, dt); sh.vy *= Math.pow(0.35, dt);
   sh.x = clamp(sh.x + sh.vx * dt, 20, WORLD.w - 20);
@@ -404,6 +498,8 @@ function update(dt) {
   if (S.survey) {
     const s = S.survey.site;
     S.survey.t += dt;
+    S.surveyRingT -= dt;
+    if (S.surveyRingT <= 0) { S.surveyRingT = 0.38; FX.ring(s.x, s.y, "#8fe9ff", s.r + 46, 2); FX.embers(sh.x, sh.y, "#8fe9ff", 3, 24); }
     sh.vx *= 0.9; sh.vy *= 0.9;
     if (dist(sh.x, sh.y, s.x, s.y) > (s.kind === "belt" ? s.r + 60 : s.r + 110)) {
       S.survey = null; toast("Survey interrupted — you drifted out of range.", 2000);
@@ -423,6 +519,9 @@ function update(dt) {
       S.hull -= 10; S.invuln = 1;
       const d = Math.max(1, dist(sh.x, sh.y, r.x, r.y));
       sh.vx += ((sh.x - r.x) / d) * 260; sh.vy += ((sh.y - r.y) / d) * 260;
+      FX.addShake(8); FX.flash("255,90,70", 0.2);
+      FX.sparks(sh.x, sh.y, "#ffb347", 20, Math.atan2(sh.y - r.y, sh.x - r.x));
+      FX.popup(sh.x, sh.y - 26, "HULL −10", "#ff9a8a", 15);
       sfx.hurt(); log("Hull strike! Asteroid impact — hull " + Math.round(S.hull) + "%.", "warn");
       if (S.hull <= 0) { S.hull = 0; endGame(false); return; }
     }
@@ -439,6 +538,8 @@ function update(dt) {
     if (c.taken) continue;
     if (dist(sh.x, sh.y, c.x, c.y) < 30) {
       c.taken = true; S.fuel = Math.min(100, S.fuel + 25);
+      FX.burst(c.x, c.y, "#7ef0c1", 20, 140, 3);
+      FX.popup(c.x, c.y - 18, "+25 FUEL", "#7ef0c1", 15);
       sfx.pickup(); log("Salvaged a fuel cell. +25 fuel.", "find");
     }
   }
@@ -506,9 +607,11 @@ function buildNebula() {
 buildNebula();
 
 function render(now) {
+  FX.update(1 / 60, VW, VH);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = "#02040a"; ctx.fillRect(0, 0, VW, VH);
-  const camX = S.cam.x, camY = S.cam.y, t = now / 1000;
+  const so = FX.shakeOffset();
+  const camX = S.cam.x + so.x, camY = S.cam.y + so.y, t = now / 1000;
   // nebula + parallax stars
   ctx.drawImage(nebula, -camX, -camY);
   for (let L = 0; L < 3; L++) {
@@ -517,8 +620,14 @@ function render(now) {
       const x = s.x - camX * p, y = s.y - camY * p;
       if (x < -5 || x > VW + 5 || y < -5 || y > VH + 5) continue;
       ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 1.5 + s.tw);
-      ctx.fillStyle = "#cfe4ff";
+      ctx.fillStyle = s.c || "#cfe4ff";
       ctx.beginPath(); ctx.arc(x, y, s.r, 0, 7); ctx.fill();
+      if (L === 2 && s.r > 1.7) { // sparkle cross on the brightest stars
+        ctx.globalAlpha *= 0.55; ctx.strokeStyle = s.c || "#cfe4ff"; ctx.lineWidth = 1;
+        const sp = s.r * 3.2;
+        ctx.beginPath(); ctx.moveTo(x - sp, y); ctx.lineTo(x + sp, y);
+        ctx.moveTo(x, y - sp); ctx.lineTo(x, y + sp); ctx.stroke();
+      }
     }
   }
   ctx.globalAlpha = 1;
@@ -564,9 +673,34 @@ function render(now) {
   }
   // station
   drawStation(t);
+  // survey beam + progress arc while a scan is channeling
+  if (S.survey) {
+    const s = S.survey.site, k = clamp(S.survey.t / S.survey.dur, 0, 1);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(143,233,255,0.75)"; ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]); ctx.lineDashOffset = -t * 46;
+    ctx.beginPath(); ctx.moveTo(S.ship.x, S.ship.y); ctx.lineTo(s.x, s.y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "#8fe9ff"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r + 26, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  // mining laser flash
+  if (S.mineBeam) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = "rgba(255,215,106,0.9)"; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(S.ship.x, S.ship.y); ctx.lineTo(S.mineBeam.x, S.mineBeam.y); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(S.ship.x, S.ship.y); ctx.lineTo(S.mineBeam.x, S.mineBeam.y); ctx.stroke();
+    ctx.restore();
+  }
   // ship
   drawShip(t);
+  FX.drawWorld(ctx);
   ctx.restore();
+  FX.drawScreen(ctx, VW, VH);
   drawMinimap();
 }
 function label(text, x, y, color) {
@@ -662,8 +796,13 @@ function drawShip(t) {
   ctx.rotate(sh.angle);
   if (sh.thrusting) {
     const fl = 16 + Math.random() * 10;
+    const glow = ctx.createRadialGradient(-14, 0, 1, -14, 0, 30);
+    glow.addColorStop(0, "rgba(140,230,255,0.55)"); glow.addColorStop(1, "rgba(140,230,255,0)");
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(-14, 0, 30, 0, 7); ctx.fill();
     ctx.fillStyle = "rgba(255,170,60,0.9)";
     ctx.beginPath(); ctx.moveTo(-12, -5); ctx.lineTo(-12 - fl, 0); ctx.lineTo(-12, 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(190,245,255,0.95)";
+    ctx.beginPath(); ctx.moveTo(-12, -2.4); ctx.lineTo(-12 - fl * 0.55, 0); ctx.lineTo(-12, 2.4); ctx.closePath(); ctx.fill();
   }
   ctx.fillStyle = "#e8f2ff";
   ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-12, -10); ctx.lineTo(-7, 0); ctx.lineTo(-12, 10); ctx.closePath(); ctx.fill();
