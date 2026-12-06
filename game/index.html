@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Starlight Salvage — A Space Exploration Game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game-root">
+  <canvas id="space" width="1280" height="720"></canvas>
+
+  <!-- Top HUD bar -->
+  <header id="hud-top">
+    <div id="hud-title">✦ STARLIGHT SALVAGE</div>
+    <div class="hud-chip"><span class="hud-label">FUEL</span>
+      <div class="bar"><div id="fuel-bar" class="bar-fill fuel"></div></div>
+      <span id="fuel-num" class="hud-num">100</span>
+    </div>
+    <div class="hud-chip"><span class="hud-label">HULL</span>
+      <div class="bar"><div id="hull-bar" class="bar-fill hull"></div></div>
+      <span id="hull-num" class="hud-num">100</span>
+    </div>
+    <div class="hud-chip"><span class="hud-label">CREDITS</span><span id="credits-num" class="hud-num gold">0</span></div>
+    <div class="hud-chip"><span class="hud-label">CARGO</span><span id="cargo-num" class="hud-num">H3 0/40 · Relics 0/2</span></div>
+    <div class="hud-chip"><span class="hud-label">TIME</span><span id="time-num" class="hud-num">00:00</span></div>
+    <button id="mute-btn" class="hud-btn" title="Mute (M)">♪</button>
+    <button id="pause-btn" class="hud-btn" title="Pause (P)">II</button>
+  </header>
+
+  <!-- Mission objectives -->
+  <aside id="objectives">
+    <h2>MISSION — CHART THE VERIDIA REACH</h2>
+    <ul id="objective-list">
+      <li id="obj-planets"><span class="box">☐</span> Survey 3 planets <span class="obj-count" id="obj-planets-count">0/3</span></li>
+      <li id="obj-helion"><span class="box">☐</span> Mine 40 Helion-3 in the Shattered Belt <span class="obj-count" id="obj-helion-count">0/40</span></li>
+      <li id="obj-relics"><span class="box">☐</span> Recover 2 Ancient Relics <span class="obj-count" id="obj-relics-count">0/2</span></li>
+      <li id="obj-return"><span class="box">☐</span> Return to Solara Gate with the cargo</li>
+    </ul>
+    <p class="hint">WASD / arrows — thrust &nbsp;·&nbsp; Click — autopilot &nbsp;·&nbsp; 1–6 — target a site<br>
+    E — survey / mine &nbsp;·&nbsp; Space — long-range scan &nbsp;·&nbsp; P — pause</p>
+  </aside>
+
+  <!-- Discovery log + minimap -->
+  <aside id="log-panel">
+    <h2>DISCOVERY LOG</h2>
+    <ul id="discovery-log"></ul>
+    <canvas id="minimap" width="220" height="146"></canvas>
+    <div id="minimap-caption">VERIDIA REACH — SECTOR MAP</div>
+  </aside>
+
+  <!-- Context prompt -->
+  <div id="prompt" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+
+  <!-- Start screen -->
+  <div id="start-screen" class="overlay">
+    <div class="overlay-card">
+      <h1>✦ STARLIGHT SALVAGE ✦</h1>
+      <p class="tagline">An original space exploration game</p>
+      <p>You are Captain <b>Ryn Solace</b> of the salvage ship <b>SS Wayfinder</b>.
+      The Veridia Reach — one star, three uncharted planets, a shattered asteroid
+      belt, a derelict ark and a whispering anomaly — has never been mapped.
+      Chart it all, harvest <b>40 Helion-3</b>, recover <b>2 Ancient Relics</b>,
+      and bring the cargo home to <b>Solara Gate</b>.</p>
+      <h3>HOW TO FLY</h3>
+      <ul class="controls">
+        <li><b>WASD / Arrow keys</b> — thrust in any direction</li>
+        <li><b>Mouse click</b> — set autopilot to that point (click a site to fly to it)</li>
+        <li><b>1–6</b> — autopilot to a site by number</li>
+        <li><b>E</b> — survey a planet / mine a rock / recover a relic when in range</li>
+        <li><b>Space</b> — long-range scan (points to the nearest uncharted site)</li>
+        <li><b>P</b> — pause &nbsp;·&nbsp; <b>M</b> — mute &nbsp;·&nbsp; <b>R</b> — restart</li>
+      </ul>
+      <p class="warn">⚠ Watch your fuel and hull. The star's flare zone burns. Asteroids bite.
+      Dock at Solara Gate to refuel and repair.</p>
+      <button id="start-btn" class="big-btn">▶ &nbsp;LAUNCH MISSION</button>
+      <p class="foot">Plays fully offline in a desktop browser. No downloads, no account.</p>
+    </div>
+  </div>
+
+  <!-- Pause screen -->
+  <div id="pause-screen" class="overlay hidden">
+    <div class="overlay-card">
+      <h1>PAUSED</h1>
+      <p>The Wayfinder holds position. The Reach waits.</p>
+      <button id="resume-btn" class="big-btn">▶ &nbsp;RESUME</button>
+      <button id="restart-btn-2" class="big-btn secondary">↻ &nbsp;RESTART MISSION</button>
+    </div>
+  </div>
+
+  <!-- End screen -->
+  <div id="end-screen" class="overlay hidden">
+    <div class="overlay-card">
+      <h1 id="end-title">MISSION COMPLETE</h1>
+      <p id="end-story"></p>
+      <div id="end-stats"></div>
+      <p id="end-rank"></p>
+      <button id="restart-btn" class="big-btn">↻ &nbsp;FLY AGAIN</button>
+    </div>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
